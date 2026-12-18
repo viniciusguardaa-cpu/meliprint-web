@@ -8,6 +8,8 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import toast from 'react-hot-toast';
+import ActivationSetup, { type ActivationStatus } from '../components/ActivationSetup';
+import { track } from '../lib/analytics';
 
 interface OrderItem {
   title: string;
@@ -110,6 +112,23 @@ export default function Dashboard() {
   const [needsReauth, setNeedsReauth] = useState<ReauthAccount[]>([]);
 
   const accounts = user?.accounts || [];
+  const [activation, setActivation] = useState<ActivationStatus | null>(null);
+  const [dismissedFor, setDismissedFor] = useState<number | null>(null);
+  const [shipmentFailure, setShipmentFailure] = useState(false);
+  useEffect(() => {
+    setActivation(null);
+    if (!user?.userId) return;
+    let cancelled = false;
+    const refresh = () => fetch('/api/shipments/activation-status', { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (!cancelled && data) setActivation(data); })
+      .catch(() => {});
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => { cancelled = true; window.removeEventListener('focus', refresh); };
+  }, [user?.userId]);
+  const showSetup = !!activation && !activation.attempted && !activation.confirmed && dismissedFor !== user?.userId;
+  const connected = accounts.some(a => a.status !== 'reauth_required');
 
   const handleConnectAccount = async (providerId: string) => {
     setConnectError(null);
@@ -148,6 +167,7 @@ export default function Dashboard() {
 
   const fetchShipments = async () => {
     setLoading(true);
+    setShipmentFailure(false);
     try {
       const params = new URLSearchParams();
       if (dateFrom) params.set('date_from', formatDateParam(dateFrom));
@@ -165,7 +185,11 @@ export default function Dashboard() {
       setReady(data.ready || []);
       setReprint(data.reprint || []);
       setNeedsReauth(data.needsReauth || []);
+      setShipmentFailure((data.failedAccounts || 0) > 0);
+      track('activation_orders_result', { ready: (data.ready || []).some((s: Shipment) => s.canPrint), failed: (data.failedAccounts || 0) > 0 });
     } catch (err) {
+      setShipmentFailure(true);
+      track('activation_orders_error');
       toast.error('Erro ao carregar envios. Tente novamente.');
       console.error(err);
     } finally {
@@ -236,8 +260,10 @@ export default function Dashboard() {
   const openLabelsPrintWindow = (accountId: number, shipmentIds: string[]) => {
     const ids = shipmentIds.join(',');
     const url = `/print/labels?account_id=${accountId}&shipment_ids=${encodeURIComponent(ids)}`;
+    track('activation_real_label_open', { count: shipmentIds.length });
     const printWindow = window.open(url, '_blank');
     if (!printWindow) {
+      track('activation_print_popup_blocked');
       throw new Error('Popup blocked');
     }
   };
@@ -336,8 +362,18 @@ export default function Dashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 py-8">
+        {showSetup && activation && <ActivationSetup
+          status={activation} connected={connected} loading={loading} failed={shipmentFailure}
+          ready={ready.some(s => s.canPrint)} providers={providers} connect={handleConnectAccount}
+          refresh={fetchShipments} printFirst={() => {
+            const first = ready.find(s => s.canPrint);
+            if (first) navigate(`/print/labels?account_id=${first.accountId}&shipment_ids=${encodeURIComponent(first.shipmentId)}&provider=${encodeURIComponent(first.marketplace)}`);
+          }}
+          onDismiss={() => setDismissedFor(user?.userId ?? null)}
+        />}
         {/* Actions Bar */}
         <div className="bg-surface rounded-xl border border-border shadow-sm p-4 mb-6 flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
+          {!showSetup && activation && !activation.attempted && !activation.confirmed && <Button variant="outline" onClick={() => setDismissedFor(null)}>Primeiros passos</Button>}
           <div className="flex items-center gap-3 flex-wrap">
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -441,7 +477,7 @@ export default function Dashboard() {
         )}
 
         {/* First-use connection only. Manage accounts in Settings via the header. */}
-        {accounts.length === 0 && (
+        {accounts.length === 0 && !showSetup && (
           <div className="bg-surface rounded-xl border border-dashed border-border shadow-sm p-8 mb-6 text-center">
             <Package className="w-12 h-12 text-border mx-auto mb-3" />
             <h3 className="text-lg font-semibold text-foreground mb-1">

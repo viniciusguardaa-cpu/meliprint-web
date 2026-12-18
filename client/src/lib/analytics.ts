@@ -18,15 +18,19 @@ export function getVisitorKey(): string {
 
 /** Fire-and-forget event tracking — never blocks UX. */
 export function track(event: string, properties?: Record<string, unknown>): void {
-  fetch('/api/analytics/track', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-visitor-key': getVisitorKey(),
-    },
-    credentials: 'include',
-    body: JSON.stringify({ event, properties }),
-  }).catch(() => {});
+  try {
+    fetch('/api/analytics/track', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-visitor-key': getVisitorKey(),
+      },
+      credentials: 'include',
+      body: JSON.stringify({ event, properties }),
+    }).catch(() => {});
+  } catch {
+    // Blocked storage or unavailable crypto must not interrupt printing.
+  }
 }
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;

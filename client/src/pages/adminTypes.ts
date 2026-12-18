@@ -151,4 +151,5 @@ export interface GrowthMetrics {
   }>;
   agents: { agents_online: number; agents_offline: number };
   prints: { prints_success: number; prints_failed: number };
+  activation?: { trials: number; connected: number; orders_ready: number; test_confirmed: number; browser_attempt: number; agent_attempt: number; confirmed: number; no_print_signal: number; had_error: number; eligible_24h: number; confirmed_24h: number };
 }

@@ -209,7 +209,7 @@ export async function getGrowthMetrics(days = 30) {
     : days > 0 ? `AND "created_at" >= NOW() - ($1::int * INTERVAL '1 day')` : '';
   const params = days > 0 ? [days] : [];
 
-  const [funnel, abandonment, topPages, visitorsByDay, sources, utm, agents, prints] = await Promise.all([
+  const [funnel, abandonment, topPages, visitorsByDay, sources, utm, agents, prints, activation] = await Promise.all([
     pool.query(`
       SELECT
         COUNT(*) FILTER (WHERE "event_name" = 'page_view') AS page_views,
@@ -294,6 +294,42 @@ export async function getGrowthMetrics(days = 30) {
         (SELECT COUNT(*) FROM "print_queue" WHERE "status" = 'printed') AS prints_success,
         (SELECT COUNT(*) FROM "print_queue" WHERE "status" = 'failed') AS prints_failed
     `),
+    // Cohort: accounts whose trial began in the selected period. Events
+    // are measured from trial start, not mixed with unrelated visitors.
+    pool.query(`
+      WITH cohort AS (
+        SELECT id, trial_started_at AS started_at FROM users
+        WHERE trial_started_at IS NOT NULL ${window.replaceAll('"created_at"', 'trial_started_at')}
+      ), activity AS (
+        SELECT c.*,
+          EXISTS(SELECT 1 FROM marketplace_accounts m WHERE m.user_id = c.id AND m.created_at >= c.started_at)
+            OR EXISTS(SELECT 1 FROM marketplace_accounts m WHERE m.user_id = c.id AND m.status = 'active') AS connected,
+          EXISTS(SELECT 1 FROM analytics_events e WHERE e.user_id = c.id AND e.created_at >= c.started_at AND e.event_name = 'activation_orders_result' AND e.properties->>'ready' = 'true') AS orders_ready,
+          EXISTS(SELECT 1 FROM analytics_events e WHERE e.user_id = c.id AND e.created_at >= c.started_at AND e.event_name = 'activation_test_confirmed') AS test_confirmed,
+          EXISTS(SELECT 1 FROM print_events p WHERE p.user_id = c.id AND p.created_at >= c.started_at)
+            OR EXISTS(SELECT 1 FROM analytics_events e WHERE e.user_id = c.id AND e.created_at >= c.started_at AND e.event_name = 'activation_real_print_attempt') AS browser_attempt,
+          EXISTS(SELECT 1 FROM print_queue q WHERE q.user_id = c.id AND q.created_at >= c.started_at AND (q.sent_to_printer_at IS NOT NULL OR q.status IN ('printed', 'failed'))) AS agent_attempt,
+          LEAST(
+            (SELECT MIN(e.created_at) FROM analytics_events e WHERE e.user_id = c.id AND e.created_at >= c.started_at AND e.event_name = 'activation_real_print_confirmed'),
+            (SELECT MIN(q.confirmed_at) FROM print_queue q WHERE q.user_id = c.id AND q.status = 'printed' AND q.confirmed_at >= c.started_at)
+          ) AS first_confirmed,
+          EXISTS(SELECT 1 FROM analytics_events e WHERE e.user_id = c.id AND e.created_at >= c.started_at AND (e.event_name IN ('activation_real_label_error','activation_real_print_error','activation_real_print_failed','activation_test_failed','activation_orders_error','activation_print_popup_blocked') OR (e.event_name = 'activation_orders_result' AND e.properties->>'failed' = 'true')))
+            OR EXISTS(SELECT 1 FROM print_queue q WHERE q.user_id = c.id AND q.created_at >= c.started_at AND q.status = 'failed') AS had_error
+        FROM cohort c
+      )
+      SELECT COUNT(*) AS trials,
+        COUNT(*) FILTER (WHERE connected) AS connected,
+        COUNT(*) FILTER (WHERE orders_ready) AS orders_ready,
+        COUNT(*) FILTER (WHERE test_confirmed) AS test_confirmed,
+        COUNT(*) FILTER (WHERE browser_attempt) AS browser_attempt,
+        COUNT(*) FILTER (WHERE agent_attempt) AS agent_attempt,
+        COUNT(*) FILTER (WHERE first_confirmed IS NOT NULL) AS confirmed,
+        COUNT(*) FILTER (WHERE NOT browser_attempt AND NOT agent_attempt AND first_confirmed IS NULL) AS no_print_signal,
+        COUNT(*) FILTER (WHERE had_error) AS had_error,
+        COUNT(*) FILTER (WHERE started_at <= NOW() - INTERVAL '24 hours') AS eligible_24h,
+        COUNT(*) FILTER (WHERE started_at <= NOW() - INTERVAL '24 hours' AND first_confirmed <= started_at + INTERVAL '24 hours') AS confirmed_24h
+      FROM activity
+    `, params),
   ]);
 
   const toNumbers = (row: Record<string, any>) =>
@@ -331,5 +367,6 @@ export async function getGrowthMetrics(days = 30) {
     utm_performance: utm.rows,
     agents: agents.rows[0],
     prints: prints.rows[0],
+    activation: toNumbers(activation.rows[0]),
   };
 }
