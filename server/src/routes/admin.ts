@@ -14,6 +14,7 @@ import pool, {
   setUserBlocked,
   grantUserTrialDays
 } from '../db.js';
+import { getActivationDiagnostics } from '../services/activationDiagnostics.js';
 import { getGrowthMetrics } from '../services/analytics.js';
 import { listPartnersWithMetrics, createPartner, updatePartner, rotatePartnerKey, setPartnerPassword, deletePartner, normalizeRefCode, normalizeUsername, parseTerms, partnerLink, validPassword } from '../services/partners.js';
 import { getExperimentResults } from '../services/pricing.js';
@@ -257,6 +258,21 @@ router.get('/growth', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error fetching growth metrics:', error);
     res.status(500).json({ error: 'Failed to fetch growth metrics' });
+  }
+});
+
+// Individual trial diagnostics: no tokens, order IDs or printer names.
+router.get('/activation-diagnostics', async (req: Request, res: Response) => {
+  const days = Number(req.query.days ?? 30);
+  const offset = Number(req.query.offset ?? 0);
+  if (![-1, 0, 7, 30, 90].includes(days) || !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) {
+    return res.status(400).json({ error: 'Invalid period or offset' });
+  }
+  try {
+    res.json(await getActivationDiagnostics(days, offset));
+  } catch (error) {
+    console.error('Failed to fetch activation diagnostics:', error);
+    res.status(500).json({ error: 'Failed to fetch activation diagnostics' });
   }
 });
 

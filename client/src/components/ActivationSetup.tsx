@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Printer, ArrowRight, LifeBuoy, RefreshCw } from 'lucide-react';
 import { Button } from './ui/button';
 import { track } from '../lib/analytics';
+import ActivationFeedback from './ActivationFeedback';
 
 export interface ActivationStatus {
   attempted: boolean;
@@ -22,6 +23,7 @@ interface Props {
 }
 export default function ActivationSetup({ status, connected, loading, failed, ready, providers, connect, refresh, printFirst, onDismiss }: Props) {
   const [connecting, setConnecting] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   const lastStep = useRef('');
   const step = !connected ? 'connect' : status.confirmed || status.attempted ? 'done' : ready ? 'first_label' : 'test';
   useEffect(() => {
@@ -38,8 +40,9 @@ export default function ActivationSetup({ status, connected, loading, failed, re
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Vamos imprimir sua primeira etiqueta?</h1>
           <p className="mt-2 text-sm text-muted-foreground">Não precisa instalar nada para imprimir pelo navegador. A automação é opcional.</p>
         </div>
-        <button className="shrink-0 text-xs text-muted-foreground hover:underline" onClick={() => { track('activation_dismissed', { step }); onDismiss(); }}>Pular por agora</button>
+        <button className="shrink-0 text-xs text-muted-foreground hover:underline" onClick={() => { track('activation_dismissed', { step }); setFeedback(true); }}>Pular por agora</button>
       </div>
+      {feedback && <div className="mt-4"><ActivationFeedback step={step} onClose={onDismiss} /></div>}
       <div className="grid sm:grid-cols-3 gap-3 my-6">
         {[{ label: 'Conectar loja', done: connected }, { label: 'Testar impressora (opcional)', done: status.testConfirmed || status.confirmed }, { label: 'Imprimir pedido real', done: status.confirmed }].map((item) =>
           <div key={item.label} className="flex items-center gap-2 border border-border rounded-xl p-3 text-sm font-medium">

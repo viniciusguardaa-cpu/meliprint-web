@@ -51,8 +51,12 @@ export function markFailed(serverUrl, token, jobId, error) {
   });
 }
 
-export function sendHeartbeat(serverUrl, token, agentId) {
-  return post(serverUrl, token, '/api/auto-print/heartbeat', { agentId });
+export function sendHeartbeat(serverUrl, token, agentId, discovery) {
+  return post(serverUrl, token, '/api/auto-print/heartbeat', { agentId, discovery });
+}
+
+export function reportTestResult(serverUrl, token, result) {
+  return post(serverUrl, token, '/api/auto-print/test-result', { result });
 }
 
 /**
