@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/button';
+import { track } from '../lib/analytics';
 import { loadLabelPdfWithNotes } from '../lib/labelPdf';
 
 function friendlyErrorMessage(detail: string): string {
@@ -23,6 +24,9 @@ export default function PrintLabels() {
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [pdfUrl, setPdfUrl] = useState<string>('');
   const [printReady, setPrintReady] = useState(false);
+  const [printAsked, setPrintAsked] = useState(false);
+  const [printResult, setPrintResult] = useState<'yes' | 'no' | null>(null);
+  const [retry, setRetry] = useState(0);
   const [includePacking, setIncludePacking] = useState(searchParams.get('include_packing') === '1');
   const [includeInvoice, setIncludeInvoice] = useState(searchParams.get('include_invoice') === '1');
   const [notes, setNotes] = useState<string[]>([]);
@@ -53,6 +57,8 @@ export default function PrintLabels() {
       setLoading(true);
       setError(null);
       setPrintReady(false);
+      setPrintAsked(false);
+      setPrintResult(null);
       setPdfUrl('');
       setNotes([]);
       loggedRef.current = false;
@@ -69,6 +75,7 @@ export default function PrintLabels() {
         setNotes(pdfNotes);
         objectUrl = URL.createObjectURL(pdf);
         setPdfUrl(objectUrl);
+        track('activation_real_label_loaded');
         setLoading(false);
 
         try {
@@ -89,6 +96,7 @@ export default function PrintLabels() {
 
       } catch (error) {
         if (controller.signal.aborted) return;
+        track('activation_real_label_error');
         setError(error instanceof Error ? error.message : 'Erro ao carregar etiquetas.');
         setLoading(false);
       }
@@ -99,13 +107,16 @@ export default function PrintLabels() {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [rawIds, accountId, provider, includePacking, includeInvoice]);
+  }, [rawIds, accountId, provider, includePacking, includeInvoice, retry]);
 
   const printLabels = () => {
     if (!printReady || !iframeRef.current?.contentWindow) return;
     try {
       iframeRef.current.contentWindow.focus();
+      track('activation_real_print_attempt');
       iframeRef.current.contentWindow.print();
+      setPrintAsked(true);
+      setPrintResult(null);
       // This records opening the print dialog, not physical printer success.
       if (!loggedRef.current) {
         loggedRef.current = true;
@@ -117,6 +128,7 @@ export default function PrintLabels() {
         }).catch(() => { });
       }
     } catch {
+      track('activation_real_print_error');
       setError('Não foi possível abrir a impressão. Abra o PDF e imprima pelo visualizador.');
     }
   };
@@ -186,6 +198,17 @@ export default function PrintLabels() {
           </label>
         </div>
       )}
+      <div className="no-print px-4 py-2 border-b border-border text-sm flex flex-wrap items-center gap-3">
+        <Link to="/dashboard" className="text-primary hover:underline">← Voltar aos pedidos</Link>
+        <span className="text-muted-foreground">Selecione a impressora e o papel 100 × 150 mm na janela de impressão.</span>
+      </div>
+      {printAsked && !printResult && <div className="no-print p-4 bg-muted flex items-center flex-wrap gap-3">
+        <span className="text-sm font-medium">A etiqueta saiu corretamente?</span>
+        <Button size="sm" onClick={() => { track('activation_real_print_confirmed'); setPrintResult('yes'); }}>Sim, imprimiu</Button>
+        <Button size="sm" variant="outline" onClick={() => { track('activation_real_print_failed'); setPrintResult('no'); }}>Não consegui</Button>
+      </div>}
+      {printResult === 'yes' && <div className="no-print p-3 text-sm text-success">Impressão confirmada. <Link className="underline" to="/dashboard">Voltar aos pedidos</Link></div>}
+      {printResult === 'no' && <div className="no-print p-3 text-sm">Confira a impressora, papel e conexão. Tente imprimir novamente ou <a className="underline text-primary" href="mailto:suporte@labelgo.com.br">peça ajuda</a>.</div>}
       {notes.length > 0 && (
         <div className="no-print px-4 py-2 text-sm text-muted-foreground">{notes.join(' ')}</div>
       )}
@@ -198,6 +221,7 @@ export default function PrintLabels() {
       {error ? (
         <div className="p-6 text-foreground">
           <p>{friendlyErrorMessage(error)}</p>
+          <Button className="no-print mt-3" onClick={() => setRetry(n => n + 1)}>Tentar novamente</Button>
           <p className="mt-3 text-xs text-muted-foreground break-words">Detalhe técnico: {error.replace(/\s*A etiqueta ainda não está pronta na Shopee\. Aguarde alguns minutos e tente novamente\.?/gi, '').trim()}</p>
         </div>
       ) : pdfUrl ? (

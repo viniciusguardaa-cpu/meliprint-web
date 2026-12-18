@@ -4,6 +4,7 @@ import type { NormalizedShipment } from '../providers/types.js';
 import { getFreshAccountContext } from '../services/accounts.js';
 import { requireActiveSubscription } from '../middleware/subscription.js';
 import { getPlan } from '../services/pricing.js';
+import pool from '../db.js';
 import { getMarketplaceAccountsForUser, getPrintEvents, getPrintedShipmentIdsForAccount } from '../db.js';
 
 const router = Router();
@@ -45,14 +46,17 @@ router.get('/', async (req: Request, res: Response) => {
     // Fetch each account's shipments through its provider; failures in one
     // marketplace don't take down the others.
     const rows: NormalizedShipment[] = [];
+    let failedAccounts = 0;
     await Promise.all(fetchable.map(async (account: any) => {
       const provider = getProvider(account.provider);
       if (!provider) {
+        failedAccounts++;
         console.error(`[shipments] Unknown provider: ${account.provider}`);
         return;
       }
       const ctx = await getFreshAccountContext(account);
       if (!ctx) {
+        failedAccounts++;
         console.error(`[shipments] Could not get access credentials for account ${account.id} (${account.provider})`);
         return;
       }
@@ -68,6 +72,7 @@ router.get('/', async (req: Request, res: Response) => {
           rows.push(...accountRows.map(row => printed.has(row.shipmentId) ? { ...row, substatus: 'printed' } : row));
         } else rows.push(...accountRows);
       } catch (error) {
+        failedAccounts++;
         console.error(`[shipments] ${account.provider} account ${account.id} failed:`, error);
       }
     }));
@@ -89,10 +94,29 @@ router.get('/', async (req: Request, res: Response) => {
     }
 
     console.log(`[shipments] accounts=${fetchable.length} reauth=${needsReauth.length} ready=${ready.length} reprint=${reprint.length}`);
-    res.json({ ready, reprint, needsReauth });
+    res.json({ ready, reprint, needsReauth, failedAccounts });
   } catch (error) {
     console.error('Failed to get shipments:', error);
     res.status(500).json({ error: 'Failed to get shipments' });
+  }
+});
+
+// Lightweight first-use status, available on every active plan.
+router.get('/activation-status', async (req: Request, res: Response) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const result = await pool.query(`
+      SELECT
+        EXISTS(SELECT 1 FROM print_events WHERE user_id = $1)
+          OR EXISTS(SELECT 1 FROM print_queue WHERE user_id = $1 AND status = 'printed') AS attempted,
+        EXISTS(SELECT 1 FROM print_queue WHERE user_id = $1 AND status = 'printed' AND confirmed_at IS NOT NULL)
+          OR EXISTS(SELECT 1 FROM analytics_events WHERE user_id = $1 AND event_name = 'activation_real_print_confirmed') AS confirmed,
+        EXISTS(SELECT 1 FROM analytics_events WHERE user_id = $1 AND event_name = 'activation_test_confirmed') AS "testConfirmed"
+    `, [req.session.userId]);
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Failed to read activation status:', error);
+    res.status(500).json({ error: 'Failed to read activation status' });
   }
 });
 

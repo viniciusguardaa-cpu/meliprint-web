@@ -97,6 +97,22 @@ export function AdminGrowthPanel({ growth, growthDays, onChangeDays }: {
               })()}
             </div>
 
+            {growth.activation && (() => {
+              const a = growth.activation;
+              const pct = a.trials ? Math.round(a.confirmed / a.trials * 100) : 0;
+              return <section className="mb-6 border border-border rounded-xl p-4">
+                <h3 className="text-base font-bold text-foreground">Ativação durante o trial</h3>
+                <p className="text-xs text-muted-foreground mt-1 mb-4">Contas que iniciaram o trial no período selecionado. Os passos são indicadores independentes, não um funil obrigatório.</p>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                  {[['Trials', a.trials], ['Sem sinal de impressão', a.no_print_signal], ['Confirmações reais', a.confirmed], ['Ativação confirmada', `${pct}%`]].map(([label, value]) => <div key={label} className="bg-muted rounded-lg p-3"><p className="text-2xl font-bold">{value}</p><p className="text-xs text-muted-foreground">{label}</p></div>)}
+                </div>
+                <div className="space-y-2">
+                  {[['Conectaram marketplace', a.connected], ['Encontraram pedidos prontos', a.orders_ready], ['Confirmaram teste (opcional)', a.test_confirmed], ['Tentaram impressão no navegador', a.browser_attempt], ['Tentaram impressão automática', a.agent_attempt], ['Confirmaram etiqueta real', a.confirmed], ['Encontraram algum erro', a.had_error]].map(([label, value]) => <div key={label} className="flex justify-between gap-3 text-sm border-b border-border pb-2"><span>{label}</span><strong>{value}</strong></div>)}
+                </div>
+                <p className="mt-3 text-sm font-semibold">Primeira impressão confirmada em 24h: {a.eligible_24h ? `${Math.round(a.confirmed_24h / a.eligible_24h * 100)}% (${a.confirmed_24h}/${a.eligible_24h})` : 'Ainda sem amostra completa'}</p>
+                <p className="text-xs text-muted-foreground mt-2">Confirmação = resposta do usuário ou confirmação do aplicativo. Abertura da janela de impressão não comprova saída física. Eventos novos não são retroativos.</p>
+              </section>;
+            })()}
             {/* Abandonment */}
             <h3 className="text-sm font-semibold text-foreground mb-3">Abandono</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">

@@ -23,6 +23,7 @@ import { useSubscription } from './hooks/useSubscription';
 // Authenticated app pages are code-split: they're never prerendered and keep
 // the public landing bundle lean.
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const PrintTest = lazy(() => import('./pages/PrintTest'));
 const PrintLabels = lazy(() => import('./pages/PrintLabels'));
 const AutoPrint = lazy(() => import('./pages/AutoPrint'));
 const SubscriptionCallback = lazy(() => import('./pages/SubscriptionCallback'));
@@ -190,6 +191,7 @@ function App() {
             </SubscriberRoute>
           }
         />
+        <Route path="/print/test" element={<SubscriberRoute><PrintTest /></SubscriberRoute>} />
         <Route
           path="/print/labels"
           element={
