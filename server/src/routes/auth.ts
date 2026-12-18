@@ -5,6 +5,7 @@ import {
   generateCodeChallenge
 } from '../services/mercadolivre.js';
 import { getProvider, listProviders } from '../providers/index.js';
+import { TikTokError } from '../services/tiktok.js';
 import {
   createUser,
   getUserById,
@@ -432,6 +433,15 @@ async function handleOAuthCallback(req: Request, res: Response, providerId: stri
     res.redirect(`${frontendUrl()}${pending.returnTo || "/dashboard"}`);
   } catch (error) {
     console.error('OAuth callback error:', error);
+    // A failed TikTok connection is not a failed LabelGo login. Keep the
+    // authenticated user in Settings and expose only a numeric support code.
+    if (providerId === 'tiktok' && pending?.provider === 'tiktok' &&
+        pending.mode === 'connect' && req.session.userId &&
+        typeof req.query.state === 'string' && req.query.state === pending.state) {
+      const params = new URLSearchParams({ error: 'tiktok_connect_failed' });
+      if (error instanceof TikTokError) params.set('code', String(error.code));
+      return res.redirect(`${frontendUrl()}/configuracoes?${params}`);
+    }
     res.redirect(`${frontendUrl()}/login?error=auth_failed`);
   }
 }

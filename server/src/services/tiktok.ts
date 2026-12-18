@@ -25,9 +25,11 @@ export function signTikTok(path: string, params: Record<string, string>, secret:
 }
 
 export class TikTokError extends Error {
-  constructor(public readonly code: number, public readonly retryable = false) {
-    // No upstream message, response, URL or token in logs/errors.
-    super(`${code === 401 || code === 403 ? 'unauthorized: ' : ''}TikTok Shop: falha na API (${code}).`);
+  constructor(public readonly code: number, public readonly retryable = false, requestId?: unknown) {
+    // Only a strictly formatted correlation ID may leave the upstream envelope.
+    // Never log the upstream message, response, URL, or credentials.
+    const safeId = typeof requestId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : undefined;
+    super(`${code === 401 || code === 403 ? 'unauthorized: ' : ''}TikTok Shop: falha na API (${code}).${safeId ? ' Request ID: ' + safeId : ''}`);
   }
 }
 
@@ -59,10 +61,10 @@ async function envelope<T>(url: URL, init: RequestInit, retry = true): Promise<T
         await response.body?.cancel();
         throw new TikTokError(response.status, response.status === 429 || response.status >= 500);
       }
-      let result: { code: number; data?: T };
+      let result: { code: number; data?: T; request_id?: unknown };
       try { result = JSON.parse((await readBytes(response)).toString()); }
       catch { throw new TikTokError(-2); }
-      if (result.code !== 0) throw new TikTokError(Number.isSafeInteger(result.code) ? result.code : -2, TRANSIENT_CODES.has(result.code));
+      if (result.code !== 0) throw new TikTokError(Number.isSafeInteger(result.code) ? result.code : -2, TRANSIENT_CODES.has(result.code), result.request_id);
       if (!result.data || typeof result.data !== 'object') throw new TikTokError(-2);
       return result.data;
     } catch (error) {

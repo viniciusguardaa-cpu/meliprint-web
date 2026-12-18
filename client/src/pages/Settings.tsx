@@ -40,6 +40,11 @@ export default function Settings() {
       toast.success('Conta conectada com sucesso!');
       checkAuth();
       window.history.replaceState({}, '', '/configuracoes');
+    } else if (params.get('error') === 'tiktok_connect_failed') {
+      const code = params.get('code');
+      const reference = code && /^-?\d{1,12}$/.test(code) ? ` (código ${code})` : '';
+      setConnectError(`Não foi possível concluir a conexão com o TikTok Shop${reference}. Inicie uma nova autorização ou fale com o suporte.`);
+      window.history.replaceState({}, '', '/configuracoes');
     } else if (params.get('error') === 'account_in_use') {
       toast.error('Esta conta do marketplace já está conectada a outro usuário.');
       window.history.replaceState({}, '', '/configuracoes');

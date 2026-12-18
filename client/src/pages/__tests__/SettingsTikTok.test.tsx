@@ -56,3 +56,11 @@ it('shows an OAuth failure without marking the shop as connected', async () => {
   expect(await screen.findByText('Permissão TikTok indisponível.')).toBeTruthy();
   expect(screen.queryByText('Conectado')).toBeNull();
 });
+
+it('keeps the callback failure in settings with a safe support code', async () => {
+  window.history.replaceState({}, '', '/configuracoes?error=tiktok_connect_failed&code=36004003');
+  page(true);
+  expect(await screen.findByText(/Não foi possível concluir a conexão com o TikTok Shop \(código 36004003\)/)).toBeTruthy();
+  expect(window.location.search).toBe('');
+  expect(screen.queryByText('Conectado')).toBeNull();
+});

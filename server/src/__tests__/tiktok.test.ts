@@ -80,6 +80,13 @@ describe('TikTok public seller connection', () => {
     expect(first.pathname).toBe('/api/v2/token/refresh');
     expect(fetchMock).toHaveBeenCalledOnce();
   });
+  it('includes a safe upstream request ID without logging response messages or replaying a code', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ code: 36004003, request_id: '20261218_TEST_01', message: 'app_secret=private' })));
+    await expect(tiktokProvider.exchangeCode('code', '', '')).rejects.toThrow('TikTok Shop: falha na API (36004003). Request ID: 20261218_TEST_01');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ code: 36004003, request_id: 'https://example.com?app_secret=private' })));
+    await expect(tiktokProvider.exchangeCode('new-code', '', '')).rejects.toThrow(/^TikTok Shop: falha na API \(36004003\)\.$/);
+  });
   it('does not replay a single-use authorization code after upstream failure or expose secrets', async () => {
     fetchMock.mockRejectedValue(new Error('secret URL app_secret=test-secret'));
     await expect(tiktokProvider.exchangeCode('code', '', '')).rejects.toThrow('TikTok Shop: falha na API (-1).');
