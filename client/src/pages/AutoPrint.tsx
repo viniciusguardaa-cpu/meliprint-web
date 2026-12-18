@@ -13,6 +13,9 @@ interface AutoPrintStatus {
   agentToken: string | null;
   printerName: string | null;
   lastPolledAt: string | null;
+  lastHeartbeatAt?: string | null;
+  agentStatus?: string;
+  printerDiscovery?: { status: 'ok' | 'error'; printers: string[]; selected: string | null; selectedAvailable: boolean } | null;
   queue: { pending: number; printed: number; failed: number };
 }
 
@@ -231,6 +234,8 @@ export default function AutoPrint() {
   }
 
   const enabled = status?.enabled ?? false;
+  const freshAgent = !!status?.lastHeartbeatAt && status.agentStatus === 'online' && Date.now() - new Date(status.lastHeartbeatAt).getTime() < 90000;
+  const discovery = freshAgent ? status?.printerDiscovery : null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -402,7 +407,7 @@ export default function AutoPrint() {
               <ol className="space-y-3 text-sm text-muted-foreground mb-5">
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 bg-secondary text-secondary-foreground rounded-full flex items-center justify-center text-xs font-bold">1</span>
-                  <span>Instale o app <strong>Label Go</strong> pela Microsoft Store no Windows.</span>
+                  <span>Instale o app <strong>Label Go</strong> no Windows pela Microsoft Store ou pelo instalador direto.</span>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 bg-secondary text-secondary-foreground rounded-full flex items-center justify-center text-xs font-bold">2</span>
@@ -416,6 +421,7 @@ export default function AutoPrint() {
 
               <div className="flex flex-col sm:flex-row gap-3">
                 <a href="https://apps.microsoft.com/detail/9NJGXJJTR1FP" target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'secondary' })}><Download className="w-4 h-4" /> Baixar na Microsoft Store</a>
+                <a href="/downloads/LabelGoAgent-Setup.exe" className={buttonVariants({ variant: 'outline' })}><Download className="w-4 h-4" /> Instalador Windows (.exe)</a>
                 {!pairingCode && (
                   <Button onClick={handlePairingCode} disabled={pairing}>
                     {pairing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
@@ -451,6 +457,18 @@ export default function AutoPrint() {
               <p className="text-sm text-muted-foreground mb-3">
                 Nome da impressora usada pelo agente (escolhida durante o setup).
               </p>
+              <div className="rounded-lg border border-border bg-muted p-4 mb-4 text-sm" aria-live="polite">
+                {!freshAgent ? <p>Abra o LabelGo Agent no computador conectado à impressora para detectar as impressoras automaticamente.</p>
+                : !discovery ? <p>Agente conectado. Atualize o aplicativo para visualizar as impressoras detectadas aqui.</p>
+                : discovery.status === 'error' ? <p>Não foi possível consultar as impressoras. Verifique o serviço de impressão do computador.</p>
+                : discovery.printers.length === 0 ? <p>Nenhuma impressora detectada. Instale a impressora nas configurações do computador.</p>
+                : <>
+                  <p className="font-semibold">{discovery.printers.length} impressora(s) detectada(s)</p>
+                  <ul className="mt-2 space-y-1">{discovery.printers.map(name => <li key={name} className="break-all">{name}{name === discovery.selected ? ' · Selecionada no aplicativo' : ''}</li>)}</ul>
+                  {!discovery.selectedAvailable && <p className="mt-2 text-amber-700">Escolha uma impressora disponível no aplicativo LabelGo Agent.</p>}
+                  {discovery.selectedAvailable && <p className="mt-2 text-muted-foreground">Impressora localizada. Faça uma impressão de teste no aplicativo para verificar a saída física.</p>}
+                </>}
+              </div>
               <div className="flex gap-2">
                 <Input
                   type="text"

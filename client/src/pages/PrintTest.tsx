@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { track } from '../lib/analytics';
+import ActivationFeedback from '../components/ActivationFeedback';
 
 export default function PrintTest() {
   const [attempted, setAttempted] = useState(false);
@@ -29,7 +30,7 @@ export default function PrintTest() {
           </div>
         </div>}
         {result === 'yes' && <p className="mt-4 text-sm font-medium text-success">Ótimo! Volte aos pedidos para imprimir sua primeira etiqueta real.</p>}
-        {result === 'no' && <div className="mt-4 text-sm"><p>Verifique se a impressora está ligada, aparece nas opções de impressão e tem papel. Tente novamente.</p><a className="text-primary underline" href="mailto:suporte@labelgo.com.br?subject=Teste%20de%20impress%C3%A3o">Pedir ajuda ao suporte</a></div>}
+        {result === 'no' && <div className="mt-4 text-sm"><p>Verifique se a impressora está ligada, aparece nas opções de impressão e tem papel. Tente novamente.</p><a className="text-primary underline" href="mailto:suporte@labelgo.com.br?subject=Teste%20de%20impress%C3%A3o">Pedir ajuda ao suporte</a><div className="mt-3"><ActivationFeedback step="test" /></div></div>}
       </div>
       <article className="test-label bg-white text-black max-w-[100mm] min-h-[135mm] mx-auto border border-black p-6 flex flex-col justify-between">
         <div><p className="font-bold text-2xl">LabelGo</p><p className="text-xs uppercase mt-2 tracking-widest">Demonstração • sem valor postal</p></div>

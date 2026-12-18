@@ -85,14 +85,15 @@ public class RawPrinterHelper {
     });
   },
 
-  async listPrinters() {
+  async listPrinters({ strict = false } = {}) {
     try {
       const { stdout } = await execFileAsync('powershell', [
         '-NoProfile', '-Command',
         'Get-Printer | Select-Object -ExpandProperty Name',
       ], { timeout: 10000 });
       return stdout.trim().split('\n').map(s => s.trim()).filter(Boolean);
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return [];
     }
   },

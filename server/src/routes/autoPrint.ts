@@ -21,6 +21,7 @@ import {
 import pool from '../db.js';
 import { getProvider } from '../providers/index.js';
 import { requireActiveSubscription, requirePlanFeature } from '../middleware/subscription.js';
+import { normalizePrinterDiscovery } from '../services/printerDiscovery.js';
 import { trackEvent } from '../services/analytics.js';
 
 const router = Router();
@@ -108,6 +109,7 @@ router.get('/status', requireActiveSubscription, async (req: Request, res: Respo
     lastPolledAt: config?.last_polled_at ?? null,
     agentStatus: config?.agent_status ?? 'offline',
     lastHeartbeatAt: config?.last_heartbeat_at ?? null,
+    printerDiscovery: config?.printer_discovery ?? null,
     queue: stats
   });
 });
@@ -263,7 +265,16 @@ function requireAgentToken(req: Request, res: Response, next: () => void) {
 router.post('/heartbeat', requireAgentToken, async (req: Request, res: Response) => {
   const config = (req as any).agentConfig;
   const agentId = (req.body?.agentId as string | undefined)?.slice(0, 255) || `agent-${config.user_id}`;
-  await updateAgentHeartbeat(agentId, config.user_id);
+  await updateAgentHeartbeat(agentId, config.user_id, normalizePrinterDiscovery(req.body?.discovery));
+  res.json({ ok: true });
+});
+
+// Test labels are distinct from real shipment print metrics.
+router.post('/test-result', requireAgentToken, async (req: Request, res: Response) => {
+  const result = req.body?.result;
+  if (!['confirmed', 'failed', 'not_checked'].includes(result)) return res.status(400).json({ error: 'Invalid test result' });
+  const event = result === 'confirmed' ? 'activation_test_confirmed' : result === 'failed' ? 'activation_test_failed' : 'activation_test_unverified';
+  await trackEvent({ event_name: event, user_id: (req as any).agentConfig.user_id, properties: { channel: 'agent' } });
   res.json({ ok: true });
 });
 

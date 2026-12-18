@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { track } from '../lib/analytics';
+import ActivationFeedback from '../components/ActivationFeedback';
 import { loadLabelPdfWithNotes } from '../lib/labelPdf';
 
 function friendlyErrorMessage(detail: string): string {
@@ -208,7 +209,7 @@ export default function PrintLabels() {
         <Button size="sm" variant="outline" onClick={() => { track('activation_real_print_failed'); setPrintResult('no'); }}>Não consegui</Button>
       </div>}
       {printResult === 'yes' && <div className="no-print p-3 text-sm text-success">Impressão confirmada. <Link className="underline" to="/dashboard">Voltar aos pedidos</Link></div>}
-      {printResult === 'no' && <div className="no-print p-3 text-sm">Confira a impressora, papel e conexão. Tente imprimir novamente ou <a className="underline text-primary" href="mailto:suporte@labelgo.com.br">peça ajuda</a>.</div>}
+      {printResult === 'no' && <div className="no-print p-3 text-sm">Confira a impressora, papel e conexão. Tente imprimir novamente ou <a className="underline text-primary" href="mailto:suporte@labelgo.com.br">peça ajuda</a>.<div className="mt-3"><ActivationFeedback step="real_print" /></div></div>}
       {notes.length > 0 && (
         <div className="no-print px-4 py-2 text-sm text-muted-foreground">{notes.join(' ')}</div>
       )}

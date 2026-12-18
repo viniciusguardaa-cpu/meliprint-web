@@ -15,6 +15,7 @@
  * diretório de estado, .env na pasta do agente. O instalador usa --setup.
  */
 import { randomUUID } from 'node:crypto';
+import { discoverPrinters } from './lib/printer-discovery.js';
 import { getPrinterAdapter } from './printers/index.js';
 import { loadConfig } from './lib/config.js';
 import { getStateDir, ensureStateDir } from './lib/paths.js';
@@ -140,7 +141,7 @@ async function runAgent() {
   console.log(`   Estado local: ${stateDir}`);
   console.log(`   Agent ID: ${agentId}\n`);
 
-  startHeartbeat(config.serverUrl, config.agentToken, agentId);
+  startHeartbeat(config.serverUrl, config.agentToken, agentId, config.printerName);
 
   const poll = async () => {
     try {
@@ -176,10 +177,10 @@ async function runAgent() {
 // Heartbeat — tells the server this agent is online
 // ---------------------------------------------------------------------------
 
-async function startHeartbeat(serverUrl, agentToken, agentId) {
+async function startHeartbeat(serverUrl, agentToken, agentId, printerName) {
   const beat = async () => {
     try {
-      await sendHeartbeat(serverUrl, agentToken, agentId);
+      await sendHeartbeat(serverUrl, agentToken, agentId, await discoverPrinters(adapter, printerName));
     } catch (err) {
       console.error(`[heartbeat] ${err.message}`);
     }

@@ -1,11 +1,13 @@
 import { Activity } from 'lucide-react';
 import type { GrowthMetrics } from './adminTypes';
+import AdminActivationDiagnostics from './AdminActivationDiagnostics';
 import { MiniBars } from './AdminMiniBars';
 
-export function AdminGrowthPanel({ growth, growthDays, onChangeDays }: {
+export function AdminGrowthPanel({ growth, growthDays, onChangeDays, onOpenUser }: {
   growth: GrowthMetrics | null;
   growthDays: number;
   onChangeDays: (days: number) => void;
+  onOpenUser?: (id: number) => void;
 }) {
   return (
     <>
@@ -110,9 +112,10 @@ export function AdminGrowthPanel({ growth, growthDays, onChangeDays }: {
                   {[['Conectaram marketplace', a.connected], ['Encontraram pedidos prontos', a.orders_ready], ['Confirmaram teste (opcional)', a.test_confirmed], ['Tentaram impressão no navegador', a.browser_attempt], ['Tentaram impressão automática', a.agent_attempt], ['Confirmaram etiqueta real', a.confirmed], ['Encontraram algum erro', a.had_error]].map(([label, value]) => <div key={label} className="flex justify-between gap-3 text-sm border-b border-border pb-2"><span>{label}</span><strong>{value}</strong></div>)}
                 </div>
                 <p className="mt-3 text-sm font-semibold">Primeira impressão confirmada em 24h: {a.eligible_24h ? `${Math.round(a.confirmed_24h / a.eligible_24h * 100)}% (${a.confirmed_24h}/${a.eligible_24h})` : 'Ainda sem amostra completa'}</p>
-                <p className="text-xs text-muted-foreground mt-2">Confirmação = resposta do usuário ou confirmação do aplicativo. Abertura da janela de impressão não comprova saída física. Eventos novos não são retroativos.</p>
+                <p className="text-xs text-muted-foreground mt-2">Confirmação = resposta do usuário ou aceite pelo spooler reportado pelo agente. O aceite do spooler e a abertura da janela não comprovam saída física. Eventos novos não são retroativos.</p>
               </section>;
             })()}
+            {growth.activation && <AdminActivationDiagnostics days={growthDays} onOpenUser={onOpenUser} />}
             {/* Abandonment */}
             <h3 className="text-sm font-semibold text-foreground mb-3">Abandono</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">

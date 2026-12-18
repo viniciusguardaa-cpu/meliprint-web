@@ -538,7 +538,7 @@ export default function Admin() {
           </div>
         )}
 
-        <AdminGrowthPanel growth={growth} growthDays={growthDays} onChangeDays={changeGrowthDays} />
+        <AdminGrowthPanel growth={growth} growthDays={growthDays} onChangeDays={changeGrowthDays} onOpenUser={openDetail} />
 
         {/* Free access section */}
         <div className="bg-surface rounded-xl border border-border shadow-sm p-6 mb-8">

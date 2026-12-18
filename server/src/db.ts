@@ -1091,15 +1091,16 @@ export async function getPrintEvents(userId: number, limit = 50) {
 // Agent heartbeat
 // ---------------------------------------------------------------------------
 
-export async function updateAgentHeartbeat(agentId: string, userId: number) {
+export async function updateAgentHeartbeat(agentId: string, userId: number, discovery: unknown = null) {
   await pool.query(
     `UPDATE "auto_print_config" SET
        "last_heartbeat_at" = CURRENT_TIMESTAMP,
        "agent_status" = 'online',
        "agent_id" = $2,
+       "printer_discovery" = $3::jsonb,
        "updated_at" = CURRENT_TIMESTAMP
      WHERE "user_id" = $1`,
-    [userId, agentId]
+    [userId, agentId, discovery === null ? null : JSON.stringify(discovery)]
   );
 }
 

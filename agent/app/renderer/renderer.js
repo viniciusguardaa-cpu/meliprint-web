@@ -31,11 +31,20 @@ async function refreshPrinters() {
   printers = await labelgo.listPrinters();
   if (printers.length === 0) {
     const opt = document.createElement('option');
+    opt.value = '';
     opt.textContent = 'Nenhuma impressora detectada';
     opt.disabled = true;
     sel.appendChild(opt);
     $('#printers-count').textContent = 'Nenhuma impressora encontrada';
   } else {
+    if (printers.length > 1 && !printers.includes(state?.printerName)) {
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Selecione sua impressora';
+      placeholder.disabled = true;
+      placeholder.selected = true;
+      sel.appendChild(placeholder);
+    }
     for (const p of printers) {
       const opt = document.createElement('option');
       opt.value = p;

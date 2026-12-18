@@ -28,11 +28,12 @@ export const cupsAdapter = {
     ], { encoding: 'utf8', timeout: 30000 }).trim());
   },
 
-  async listPrinters() {
+  async listPrinters({ strict = false } = {}) {
     try {
       const output = execFileSync('lpstat', ['-e'], { encoding: 'utf8', timeout: 5000 });
       return output.trim().split('\n').filter(Boolean);
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return [];
     }
   },

@@ -10,15 +10,16 @@
  * All printing logic stays in lib/jobs.js + printers/* — this file only owns
  * windows, IPC and the poll/heartbeat scheduling.
  */
-import { app, BrowserWindow, Tray, ipcMain, shell, Menu, nativeImage } from 'electron';
+import { app, BrowserWindow, Tray, ipcMain, shell, Menu, nativeImage, dialog } from 'electron';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 
+import { discoverPrinters } from '../lib/printer-discovery.js';
 import { getPrinterAdapter } from '../printers/index.js';
 import { loadConfig, saveConfig } from '../lib/config.js';
 import { getStateDir, ensureStateDir } from '../lib/paths.js';
-import { claimJobs, sendHeartbeat, pairWithCode } from '../lib/api.js';
+import { claimJobs, sendHeartbeat, pairWithCode, reportTestResult } from '../lib/api.js';
 import { processJob, flushPendingConfirmations } from '../lib/jobs.js';
 import { listPendingReceipts } from '../lib/store.js';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -179,7 +180,9 @@ async function heartbeat() {
   const config = loadConfig();
   if (!config.agentToken) return;
   try {
-    await sendHeartbeat(config.serverUrl, config.agentToken, agentId());
+    const discovery = await discoverPrinters(adapter, config.printerName);
+    state.printers = discovery.printers;
+    await sendHeartbeat(config.serverUrl, config.agentToken, agentId(), discovery);
     state.online = true;
     state.lastHeartbeatAt = new Date().toISOString();
   } catch (err) {
@@ -343,8 +346,22 @@ ipcMain.handle('pair', async (_e, { code, printerName, autostart, serverUrl }) =
 ipcMain.handle('test-print', async () => {
   const config = loadConfig();
   if (!config.printerName) throw new Error('Nenhuma impressora configurada');
-  await adapter.printZpl(config.printerName, TEST_ZPL);
+  const report = (result) => {
+    if (config.agentToken) reportTestResult(config.serverUrl, config.agentToken, result).catch(() => {});
+  };
+  try {
+    const discovery = await discoverPrinters(adapter, config.printerName);
+    if (discovery.status !== 'ok' || !discovery.selectedAvailable) throw new Error('Impressora não localizada. Confira a instalação e a seleção.');
+    await adapter.printZpl(config.printerName, TEST_ZPL);
+  } catch (error) {
+    pushLog('error', 'Falha ao enviar etiqueta de teste. Confira a impressora e o driver.');
+    report('failed');
+    throw error;
+  }
   pushLog('ok', `Etiqueta de teste enviada · ${config.printerName}`);
+  const options = { type: 'question', title: 'LabelGo · Impressão de teste', message: 'A etiqueta de teste saiu corretamente na impressora?', detail: 'O envio ao sistema de impressão não confirma que o papel saiu.', buttons: ['Sim, imprimiu', 'Não saiu corretamente', 'Ainda não verifiquei'], defaultId: 2, cancelId: 2 };
+  const answer = mainWindow && !mainWindow.isDestroyed() ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
+  report(answer.response === 0 ? 'confirmed' : answer.response === 1 ? 'failed' : 'not_checked');
   return { ok: true };
 });
 
